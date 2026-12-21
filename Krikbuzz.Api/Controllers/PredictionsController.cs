@@ -140,7 +140,8 @@ public sealed class PredictionsController(
                 prediction.Over,
                 prediction.Bucket,
                 prediction.Points,
-                prediction.IsScored
+                prediction.IsScored,
+                prediction.IsCancelled
             });
         }
         finally

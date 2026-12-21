@@ -16,29 +16,30 @@ public sealed class PredictionService
 
     public static string GetBucket(int runs)
     {
-        return runs <= 5 ? "0-5"
-            : runs <= 10 ? "6-10"
-            : "11+";
+        return runs <= 5 ? "0-5" :
+               runs <= 10 ? "6-10" : "11+";
     }
 
     public static int CalculatePoints(
-        string prediction, int actualRuns)
+        string predictedBucket, int actualRuns)
     {
-        int predictedIndex = Array.IndexOf(
-            Buckets, prediction);
+        int predicted = Array.IndexOf(
+            Buckets, predictedBucket);
 
-        int actualIndex = Array.IndexOf(
+        int actual = Array.IndexOf(
             Buckets, GetBucket(actualRuns));
 
-        if (predictedIndex < 0)
+        if (predicted < 0)
             return 0;
 
-        int difference = Math.Abs(
-            predictedIndex - actualIndex);
+        int difference = Math.Abs(predicted - actual);
 
-        return difference == 0 ? 10
-            : difference == 1 ? 3
-            : 0;
+        return difference switch
+        {
+            0 => 10,
+            1 => 3,
+            _ => 0
+        };
     }
 
     public static async Task<(int Innings, int Over)>
@@ -47,8 +48,8 @@ public sealed class PredictionService
             Match match,
             CancellationToken ct)
     {
-        if (match.LegalBalls >= match.TotalOvers * 6
-            || match.Wickets >= 10)
+        if (match.LegalBalls >= match.TotalOvers * 6 ||
+            match.Wickets >= 10)
         {
             return (match.Innings + 1, 0);
         }
@@ -56,17 +57,18 @@ public sealed class PredictionService
         int currentOver = match.LegalBalls / 6;
 
         bool started = await db.Balls.AnyAsync(
-            b => b.MatchId == match.Id
-                && b.Innings == match.Innings
-                && b.Over == currentOver, ct);
+            b => b.MatchId == match.Id &&
+                 b.Innings == match.Innings &&
+                 b.Over == currentOver, ct);
 
         int nextOver = started
             ? currentOver + 1
             : currentOver;
 
-        return nextOver >= match.TotalOvers
-            ? (match.Innings + 1, 0)
-            : (match.Innings, nextOver);
+        if (nextOver >= match.TotalOvers)
+            return (match.Innings + 1, 0);
+
+        return (match.Innings, nextOver);
     }
 
     public static async Task<bool> ScoreOverAsync(
@@ -75,41 +77,71 @@ public sealed class PredictionService
         CancellationToken ct)
     {
         bool completed =
-            ball.IsLegal && ball.LegalBalls % 6 == 0;
+            ball.IsLegal &&
+            ball.LegalBalls % 6 == 0;
 
-        bool inningsEnded = ball.TotalWickets >= 10;
+        bool inningsEnded =
+            ball.TotalWickets >= 10;
 
         if (!completed && !inningsEnded)
             return false;
 
         var predictions = await db.Predictions
-            .Where(p => p.MatchId == ball.MatchId
-                && p.Innings == ball.Innings
-                && p.Over == ball.Over
-                && !p.IsScored)
+            .Where(p =>
+                p.MatchId == ball.MatchId &&
+                p.Innings == ball.Innings &&
+                p.Over == ball.Over &&
+                !p.IsScored &&
+                !p.IsCancelled)
             .ToListAsync(ct);
 
-        if (predictions.Count == 0)
-            return false;
+        bool changed = false;
 
-        int previousRuns = await db.Balls
-            .Where(b => b.MatchId == ball.MatchId
-                && b.Innings == ball.Innings
-                && b.Over == ball.Over
-                && b.Seq < ball.Seq)
-            .SumAsync(b => b.Runs + b.Extras, ct);
-
-        int actualRuns =
-            previousRuns + ball.Runs + ball.Extras;
-
-        foreach (var prediction in predictions)
+        if (predictions.Count > 0)
         {
-            prediction.Points = CalculatePoints(
-                prediction.Bucket, actualRuns);
+            int previousRuns = await db.Balls
+                .Where(b =>
+                    b.MatchId == ball.MatchId &&
+                    b.Innings == ball.Innings &&
+                    b.Over == ball.Over &&
+                    b.Seq < ball.Seq)
+                .SumAsync(b => b.Runs + b.Extras, ct);
 
-            prediction.IsScored = true;
+            int actualRuns =
+                previousRuns + ball.Runs + ball.Extras;
+
+            foreach (var prediction in predictions)
+            {
+                prediction.Points = CalculatePoints(
+                    prediction.Bucket, actualRuns);
+
+                prediction.IsScored = true;
+            }
+
+            changed = true;
         }
 
-        return true;
+        if (inningsEnded)
+        {
+            var cancelled = await db.Predictions
+                .Where(p =>
+                    p.MatchId == ball.MatchId &&
+                    p.Innings == ball.Innings &&
+                    p.Over > ball.Over &&
+                    !p.IsScored &&
+                    !p.IsCancelled)
+                .ToListAsync(ct);
+
+            foreach (var prediction in cancelled)
+            {
+                prediction.IsCancelled = true;
+                prediction.Points = 0;
+            }
+
+            if (cancelled.Count > 0)
+                changed = true;
+        }
+
+        return changed;
     }
 }

@@ -78,6 +78,13 @@ using (var scope = app.Services.CreateScope())
 
     await db.Database.EnsureCreatedAsync();
 
+    await db.Database.ExecuteSqlRawAsync(
+    """
+    ALTER TABLE "Predictions"
+    ADD COLUMN IF NOT EXISTS "IsCancelled"
+    boolean NOT NULL DEFAULT FALSE;
+    """);
+
     if (!await db.Matches.AnyAsync(x => x.Id == "demo"))
     {
         db.Matches.Add(new Match

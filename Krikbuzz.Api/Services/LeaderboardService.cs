@@ -10,7 +10,7 @@ public sealed class LeaderboardService
         string matchId,
         CancellationToken ct = default)
     {
-        var scores = await (
+        var rows = await (
             from prediction in db.Predictions
             join user in db.Users
                 on prediction.UserId equals user.Id
@@ -20,32 +20,45 @@ public sealed class LeaderboardService
                 user.Id,
                 user.Name
             }
-            into g
+            into grouped
             select new
             {
-                userId = g.Key.Id,
-                name = g.Key.Name,
-                points = g.Sum(p => p.Points),
-                predictions = g.Count(),
-                scored = g.Count(p => p.IsScored),
-                correct = g.Count(p =>
-                    p.IsScored && p.Points == 10)
+                UserId = grouped.Key.Id,
+                Name = grouped.Key.Name,
+
+                Points = grouped.Sum(p =>
+                    p.IsCancelled ? 0 : p.Points),
+
+                Predictions = grouped.Count(p =>
+                    !p.IsCancelled),
+
+                Scored = grouped.Count(p =>
+                    p.IsScored && !p.IsCancelled),
+
+                Correct = grouped.Count(p =>
+                    p.IsScored &&
+                    !p.IsCancelled &&
+                    p.Points == 10),
+
+                Cancelled = grouped.Count(p =>
+                    p.IsCancelled)
             })
-            .OrderByDescending(x => x.points)
-            .ThenByDescending(x => x.correct)
-            .ThenBy(x => x.name)
-            .ThenBy(x => x.userId)
+            .OrderByDescending(x => x.Points)
+            .ThenByDescending(x => x.Correct)
+            .ThenBy(x => x.Name)
+            .ThenBy(x => x.UserId)
             .ToListAsync(ct);
 
-        return scores.Select((x, index) => new
+        return rows.Select((row, index) => new
         {
-            rank = index + 1,
-            x.userId,
-            x.name,
-            x.points,
-            x.predictions,
-            x.scored,
-            x.correct
+            Rank = index + 1,
+            row.UserId,
+            row.Name,
+            row.Points,
+            row.Predictions,
+            row.Scored,
+            row.Correct,
+            row.Cancelled
         }).ToList();
     }
 }
