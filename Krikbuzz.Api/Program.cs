@@ -35,6 +35,7 @@ builder.Services.AddScoped<
     TokenService>();
 
 builder.Services.AddSingleton<MatchSocketHub>();
+builder.Services.AddSingleton<ChatRateLimiter>();
 builder.Services.AddSingleton<MatchEngine>();
 builder.Services.AddHostedService<MatchSimulator>();
 

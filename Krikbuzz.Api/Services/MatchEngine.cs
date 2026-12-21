@@ -182,11 +182,31 @@ public sealed class MatchEngine(
 
             db.Balls.Add(ball);
 
+            db.Balls.Add(ball);
+
+            bool leaderboardChanged =
+                await PredictionService.ScoreOverAsync(
+                    db, ball, cancellationToken);
+
             await db.SaveChangesAsync(cancellationToken);
 
             var ballEvent = BallEvent.FromBall(ball);
 
             socketHub.Publish(matchId, ballEvent);
+
+            if (leaderboardChanged)
+            {
+                var leaderboard =
+                    await LeaderboardService.GetAsync(
+                        db, matchId, cancellationToken);
+
+                socketHub.Publish(matchId, new
+                {
+                    type = "leaderboard",
+                    matchId,
+                    leaderboard
+                });
+            }
 
             return ballEvent;
         }
