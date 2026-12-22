@@ -1,6 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
-using Krikbuzz.Api.Data;
+﻿using Krikbuzz.Api.Data;
 using Krikbuzz.Api.WebSockets;
+using Microsoft.EntityFrameworkCore;
 
 namespace Krikbuzz.Api.Services;
 
@@ -14,16 +14,22 @@ public sealed class AiCommentaryWorker(
     protected override async Task ExecuteAsync(
         CancellationToken stoppingToken)
     {
-        var interval = Math.Clamp(
-            configuration.GetValue(
-                "Gemini:CommentaryIntervalSeconds", 20),
-            5, 300);
+        logger.LogInformation(
+            "Local AI commentary worker started.");
 
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await ProcessAsync(stoppingToken);
+                var processed = await ProcessAsync(
+                    stoppingToken);
+
+                if (!processed)
+                {
+                    await Task.Delay(
+                        TimeSpan.FromMilliseconds(500),
+                        stoppingToken);
+                }
             }
             catch (OperationCanceledException)
                 when (stoppingToken.IsCancellationRequested)
@@ -32,19 +38,28 @@ public sealed class AiCommentaryWorker(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(
-                    "Commentary worker error: {Type}",
-                    ex.GetType().Name);
-            }
+                logger.LogError(
+                    ex, "AI commentary worker failed.");
 
-            await Task.Delay(
-                TimeSpan.FromSeconds(interval),
-                stoppingToken);
+                try
+                {
+                    await Task.Delay(
+                        TimeSpan.FromSeconds(3),
+                        stoppingToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
         }
+
+        logger.LogInformation(
+            "Local AI commentary worker stopped.");
     }
 
-    private async Task ProcessAsync(
-        CancellationToken ct)
+    private async Task<bool> ProcessAsync(
+        CancellationToken cancellationToken)
     {
         using var scope = scopeFactory.CreateScope();
 
@@ -56,58 +71,47 @@ public sealed class AiCommentaryWorker(
 
         var now = DateTime.UtcNow;
 
-        var batchSize = Math.Clamp(
+        var recentWindow = Math.Clamp(
             configuration.GetValue(
-                "Gemini:CommentaryBatchSize", 10),
-            1, 20);
+                "Ollama:RecentWindowSeconds", 30),
+            10, 300);
 
-        var balls = await db.Balls
-            .Where(b =>
-                b.MatchId == "demo" &&
-                !b.IsAiCommentary &&
-                (b.AiNextAttemptAt == null ||
-                 b.AiNextAttemptAt <= now))
-            .OrderByDescending(b => b.Seq)
-            .Take(batchSize)
-            .ToListAsync(ct);
+        var recentCutoff = now.AddSeconds(-recentWindow);
 
-        if (balls.Count == 0)
-            return;
+        var pending = db.Balls.Where(b =>
+            b.MatchId == "demo" &&
+            !b.IsAiCommentary &&
+            (b.AiNextAttemptAt == null ||
+             b.AiNextAttemptAt <= now));
 
-        balls = balls.OrderBy(b => b.Seq).ToList();
+        var ball = await pending
+            .Where(b => b.CreatedAt >= recentCutoff)
+            .OrderBy(b => b.Seq)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        var results = await ai.GenerateBatchAsync(
-            balls, ct);
+        ball ??= await pending
+            .OrderBy(b => b.Seq)
+            .FirstOrDefaultAsync(cancellationToken);
 
-        foreach (var ball in balls)
+        if (ball is null)
         {
-            ball.AiAttempts++;
-
-            if (results.TryGetValue(
-                ball.Seq, out var commentary))
-            {
-                ball.Commentary = commentary;
-                ball.IsAiCommentary = true;
-                ball.AiNextAttemptAt = null;
-            }
-            else
-            {
-                var delay = Math.Min(
-                    3600,
-                    60 * Math.Pow(
-                        2,
-                        Math.Min(ball.AiAttempts - 1, 6)));
-
-                ball.AiNextAttemptAt =
-                    DateTime.UtcNow.AddSeconds(delay);
-            }
+            return false;
         }
 
-        await db.SaveChangesAsync(ct);
+        var results = await ai.GenerateBatchAsync(
+            [ball], cancellationToken);
 
-        foreach (var ball in balls
-            .Where(b => b.IsAiCommentary))
+        ball.AiAttempts++;
+
+        if (results.TryGetValue(
+                ball.Seq, out var commentary))
         {
+            ball.Commentary = commentary;
+            ball.IsAiCommentary = true;
+            ball.AiNextAttemptAt = null;
+
+            await db.SaveChangesAsync(cancellationToken);
+
             hub.Publish(ball.MatchId, new
             {
                 type = "commentary",
@@ -117,5 +121,23 @@ public sealed class AiCommentaryWorker(
                 isAiCommentary = true
             });
         }
+        else
+        {
+            var retrySeconds = Math.Min(
+                3600,
+                15 * Math.Pow(
+                    2, Math.Min(ball.AiAttempts - 1, 8)));
+
+            ball.AiNextAttemptAt = DateTime.UtcNow
+                .AddSeconds(retrySeconds);
+
+            await db.SaveChangesAsync(cancellationToken);
+
+            await Task.Delay(
+                TimeSpan.FromSeconds(2),
+                cancellationToken);
+        }
+
+        return true;
     }
 }

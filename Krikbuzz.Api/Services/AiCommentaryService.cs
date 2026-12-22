@@ -1,123 +1,154 @@
-﻿using System.Text.Json;
-using Krikbuzz.Api.Models;
+﻿using Krikbuzz.Api.Models;
 
 namespace Krikbuzz.Api.Services;
 
-public sealed class AiCommentaryService(
-    GeminiService gemini)
+public sealed class AiCommentaryService
 {
+    private readonly OllamaService _ollama;
+
+    public AiCommentaryService(
+        IConfiguration configuration,
+        ILogger<OllamaService> logger)
+    {
+        _ollama = new OllamaService(
+            configuration, logger);
+    }
+
     public async Task<Dictionary<long, string>>
         GenerateBatchAsync(
             IReadOnlyList<Ball> balls,
-            CancellationToken ct = default)
+            CancellationToken cancellationToken = default)
     {
-        var facts = balls.Select(b => new
+        var results = new Dictionary<long, string>();
+
+        foreach (var ball in balls)
         {
-            seq = b.Seq,
-            innings = b.Innings,
-            over = b.Over,
-            ball = b.BallNumber,
-            batter = b.Batter,
-            bowler = b.Bowler,
-            runs = b.Runs,
-            extras = b.Extras,
-            extraType = b.ExtraType,
-            wicket = b.IsWicket,
-            legal = b.IsLegal,
-            totalRuns = b.TotalRuns,
-            totalWickets = b.TotalWickets
-        });
+            cancellationToken.ThrowIfCancellationRequested();
 
-        var prompt = $$"""
-            Generate one cricket commentary sentence
-            for each supplied delivery.
+            var commentary = await GenerateAsync(
+                ball, cancellationToken);
 
-            Use only the supplied facts.
-            Maximum 20 words per commentary.
-            Never invent statistics, players,
-            shot directions or crowd reactions.
+            if (commentary is not null)
+            {
+                results[ball.Seq] = commentary;
+            }
+        }
 
-            Return ONLY a valid JSON array.
+        return results;
+    }
 
-            Example:
-            [{"seq":1,"commentary":"Four runs added to the score."}]
+    private async Task<string?> GenerateAsync(
+        Ball ball,
+        CancellationToken cancellationToken)
+    {
+        var options = BuildOptions(ball);
 
-            Return every supplied sequence exactly once.
+        var prompt = $"""
+            Choose the best wording for this cricket delivery.
 
-            Deliveries:
-            {{JsonSerializer.Serialize(facts)}}
+            Delivery facts:
+            Batter: {ball.Batter}
+            Bowler: {ball.Bowler}
+            Runs: {ball.Runs}
+            Extras: {ball.Extras}
+            Extra type: {ball.ExtraType}
+            Wicket: {ball.IsWicket}
+            Total score: {ball.TotalRuns}/{ball.TotalWickets}
+
+            A: {options[0]}
+            B: {options[1]}
+            C: {options[2]}
+
+            Return only A, B or C.
             """;
 
-        var result = await gemini.GenerateAsync(
-            prompt, ct);
+        var answer = await _ollama.GenerateAsync(
+            prompt, cancellationToken);
 
-        var output = new Dictionary<long, string>();
-
-        if (string.IsNullOrWhiteSpace(result))
-            return output;
-
-        result = result.Trim();
-
-        if (result.StartsWith("```"))
+        if (string.IsNullOrWhiteSpace(answer))
         {
-            var firstLine = result.IndexOf('\n');
-            var lastFence = result.LastIndexOf("```");
+            return null;
+        }
 
-            if (firstLine >= 0 && lastFence > firstLine)
+        return answer.Trim().ToUpperInvariant() switch
+        {
+            "A" => options[0],
+            "B" => options[1],
+            "C" => options[2],
+            _ => null
+        };
+    }
+
+    private static string[] BuildOptions(Ball ball)
+    {
+        var score = $"{ball.TotalRuns}/{ball.TotalWickets}";
+
+        if (ball.IsWicket)
+        {
+            return
+            [
+                $"Wicket! {ball.Batter} is dismissed. Score: {score}.",
+                $"{ball.Bowler} takes a wicket. Score: {score}.",
+                $"Another wicket falls. The score is {score}."
+            ];
+        }
+
+        if (!ball.IsLegal)
+        {
+            var delivery = ball.ExtraType switch
             {
-                result = result[
-                    (firstLine + 1)..lastFence].Trim();
-            }
+                "wide" => "Wide",
+                "no-ball" => "No-ball",
+                "noball" => "No-ball",
+                _ => "Illegal delivery"
+            };
+
+            return
+            [
+                $"{delivery}! {ball.Extras} extra run(s). Score: {score}.",
+                $"{delivery} adds {ball.Extras} extra run(s). Total: {score}.",
+                $"Extra run(s) from a {delivery.ToLowerInvariant()}. Score: {score}."
+            ];
         }
 
-        var validSequences = balls
-            .Select(b => b.Seq)
-            .ToHashSet();
-
-        try
+        if (ball.Runs == 0 && ball.Extras == 0)
         {
-            using var json = JsonDocument.Parse(result);
-
-            if (json.RootElement.ValueKind
-                != JsonValueKind.Array)
-                return output;
-
-            foreach (var item in
-                json.RootElement.EnumerateArray())
-            {
-                if (!item.TryGetProperty(
-                    "seq", out var seqElement))
-                    continue;
-
-                if (!seqElement.TryGetInt64(
-                    out var seq))
-                    continue;
-
-                if (!validSequences.Contains(seq))
-                    continue;
-
-                if (!item.TryGetProperty(
-                    "commentary", out var textElement))
-                    continue;
-
-                if (textElement.ValueKind
-                    != JsonValueKind.String)
-                    continue;
-
-                var text = textElement.GetString()?.Trim();
-
-                if (string.IsNullOrWhiteSpace(text) ||
-                    text.Length > 300)
-                    continue;
-
-                output.TryAdd(seq, text);
-            }
+            return
+            [
+                $"Dot ball from {ball.Bowler}. Score: {score}.",
+                $"No run from {ball.Batter}. Total remains {score}.",
+                $"A scoreless delivery. The score stays {score}."
+            ];
         }
-        catch (JsonException)
+
+        if (ball.Runs == 4 && ball.Extras == 0)
         {
-            output.Clear();
+            return
+            [
+                $"Four runs for {ball.Batter}! Score: {score}.",
+                $"{ball.Batter} adds four runs. Total: {score}.",
+                $"Four more runs take the score to {score}."
+            ];
         }
 
-        return output;
+        if (ball.Runs == 6 && ball.Extras == 0)
+        {
+            return
+            [
+                $"Six runs for {ball.Batter}! Score: {score}.",
+                $"{ball.Batter} adds six runs. Total: {score}.",
+                $"Six more runs take the score to {score}."
+            ];
+        }
+
+        var total = ball.Runs + ball.Extras;
+        var runLabel = total == 1 ? "run" : "runs";
+
+        return
+        [
+            $"{total} {runLabel} added from the delivery. Score: {score}.",
+            $"The delivery produces {total} {runLabel}. Total: {score}.",
+            $"The score moves to {score} after {total} more {runLabel}."
+        ];
     }
 }
