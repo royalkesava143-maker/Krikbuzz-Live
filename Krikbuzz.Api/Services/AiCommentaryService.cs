@@ -1,4 +1,5 @@
-﻿using Krikbuzz.Api.Models;
+﻿using System.Text.RegularExpressions;
+using Krikbuzz.Api.Models;
 
 namespace Krikbuzz.Api.Services;
 
@@ -14,17 +15,14 @@ public sealed class AiCommentaryService
             configuration, logger);
     }
 
-    public async Task<Dictionary<long, string>>
-        GenerateBatchAsync(
-            IReadOnlyList<Ball> balls,
-            CancellationToken cancellationToken = default)
+    public async Task<Dictionary<long, string>> GenerateBatchAsync(
+        IReadOnlyList<Ball> balls,
+        CancellationToken cancellationToken = default)
     {
         var results = new Dictionary<long, string>();
 
         foreach (var ball in balls)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
             var commentary = await GenerateAsync(
                 ball, cancellationToken);
 
@@ -41,114 +39,126 @@ public sealed class AiCommentaryService
         Ball ball,
         CancellationToken cancellationToken)
     {
-        var options = BuildOptions(ball);
+        var (fact, pattern) = GetDeliveryRules(ball);
 
-        var prompt = $"""
-            Choose the best wording for this cricket delivery.
-
-            Delivery facts:
-            Batter: {ball.Batter}
-            Bowler: {ball.Bowler}
-            Runs: {ball.Runs}
-            Extras: {ball.Extras}
-            Extra type: {ball.ExtraType}
-            Wicket: {ball.IsWicket}
-            Total score: {ball.TotalRuns}/{ball.TotalWickets}
-
-            A: {options[0]}
-            B: {options[1]}
-            C: {options[2]}
-
-            Return only A, B or C.
-            """;
-
-        var answer = await _ollama.GenerateAsync(
-            prompt, cancellationToken);
-
-        if (string.IsNullOrWhiteSpace(answer))
+        if (string.IsNullOrWhiteSpace(pattern))
         {
             return null;
         }
 
-        return answer.Trim().ToUpperInvariant() switch
+        var prompt =
+            $"Write a short cricket commentary for: {fact}. Return JSON.";
+
+        var generated = await _ollama.GenerateAsync(
+            prompt,
+            pattern,
+            cancellationToken);
+
+        if (string.IsNullOrWhiteSpace(generated))
         {
-            "A" => options[0],
-            "B" => options[1],
-            "C" => options[2],
-            _ => null
-        };
+            return null;
+        }
+
+        generated = generated.Trim();
+
+        if (generated.Length > 100 ||
+            generated.Contains('\n') ||
+            generated.Contains('\r'))
+        {
+            return null;
+        }
+
+        var valid = Regex.IsMatch(
+            generated,
+            pattern,
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(100));
+
+        if (!valid)
+        {
+            return null;
+        }
+
+        var sentence = generated.TrimEnd('.', '!');
+
+        if (ball.Extras > 0)
+        {
+            var unit = ball.Extras == 1
+                ? "extra"
+                : "extras";
+
+            sentence += $". {ball.Extras} {unit}";
+        }
+
+        return $"{sentence}. Score: " +
+               $"{ball.TotalRuns}/{ball.TotalWickets}.";
     }
 
-    private static string[] BuildOptions(Ball ball)
+    private static (string Fact, string Pattern)
+        GetDeliveryRules(Ball ball)
     {
-        var score = $"{ball.TotalRuns}/{ball.TotalWickets}";
-
         if (ball.IsWicket)
         {
-            return
-            [
-                $"Wicket! {ball.Batter} is dismissed. Score: {score}.",
-                $"{ball.Bowler} takes a wicket. Score: {score}.",
-                $"Another wicket falls. The score is {score}."
-            ];
+            return (
+                "Wicket",
+                @"^(Wicket|A wicket falls|The batter is dismissed)[.!]?$"
+            );
         }
 
         if (!ball.IsLegal)
         {
-            var delivery = ball.ExtraType switch
+            return ball.ExtraType.ToLowerInvariant() switch
             {
-                "wide" => "Wide",
-                "no-ball" => "No-ball",
-                "noball" => "No-ball",
-                _ => "Illegal delivery"
+                "wide" => (
+                    "Wide",
+                    @"^(Wide|Wide delivery|A wide delivery)[.!]?$"
+                ),
+
+                "no-ball" or "noball" => (
+                    "No-ball",
+                    @"^(No-ball|No-ball delivery|A no-ball delivery)[.!]?$"
+                ),
+
+                _ => (
+                    "Illegal delivery",
+                    @"^(Illegal delivery|An illegal delivery)[.!]?$"
+                )
             };
-
-            return
-            [
-                $"{delivery}! {ball.Extras} extra run(s). Score: {score}.",
-                $"{delivery} adds {ball.Extras} extra run(s). Total: {score}.",
-                $"Extra run(s) from a {delivery.ToLowerInvariant()}. Score: {score}."
-            ];
         }
 
-        if (ball.Runs == 0 && ball.Extras == 0)
+        return ball.Runs switch
         {
-            return
-            [
-                $"Dot ball from {ball.Bowler}. Score: {score}.",
-                $"No run from {ball.Batter}. Total remains {score}.",
-                $"A scoreless delivery. The score stays {score}."
-            ];
-        }
+            0 => (
+                "Dot ball",
+                @"^(Dot ball|No run scored|A scoreless delivery)[.!]?$"
+            ),
 
-        if (ball.Runs == 4 && ball.Extras == 0)
-        {
-            return
-            [
-                $"Four runs for {ball.Batter}! Score: {score}.",
-                $"{ball.Batter} adds four runs. Total: {score}.",
-                $"Four more runs take the score to {score}."
-            ];
-        }
+            1 => (
+                "One run",
+                @"^(One run|A single)( scored| taken| added)?[.!]?$"
+            ),
 
-        if (ball.Runs == 6 && ball.Extras == 0)
-        {
-            return
-            [
-                $"Six runs for {ball.Batter}! Score: {score}.",
-                $"{ball.Batter} adds six runs. Total: {score}.",
-                $"Six more runs take the score to {score}."
-            ];
-        }
+            2 => (
+                "Two runs",
+                @"^Two runs( scored| taken| added)?[.!]?$"
+            ),
 
-        var total = ball.Runs + ball.Extras;
-        var runLabel = total == 1 ? "run" : "runs";
+            3 => (
+                "Three runs",
+                @"^Three runs( scored| taken| added)?[.!]?$"
+            ),
 
-        return
-        [
-            $"{total} {runLabel} added from the delivery. Score: {score}.",
-            $"The delivery produces {total} {runLabel}. Total: {score}.",
-            $"The score moves to {score} after {total} more {runLabel}."
-        ];
+            4 => (
+                "Four runs",
+                @"^(Four runs|A four)( scored| added)?[.!]?$"
+            ),
+
+            6 => (
+                "Six runs",
+                @"^(Six runs|A six)( scored| added)?[.!]?$"
+            ),
+
+            _ => ("", "")
+        };
     }
 }
