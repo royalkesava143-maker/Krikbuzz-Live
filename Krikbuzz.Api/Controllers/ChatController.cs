@@ -1,12 +1,12 @@
 ﻿using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.DTOs;
 using Krikbuzz.Api.Models;
 using Krikbuzz.Api.Services;
 using Krikbuzz.Api.WebSockets;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace Krikbuzz.Api.Controllers;
 
@@ -15,12 +15,15 @@ namespace Krikbuzz.Api.Controllers;
 public sealed class ChatController(
     AppDbContext db,
     ChatRateLimiter limiter,
-    MatchSocketHub hub) : ControllerBase
+    MatchSocketHub hub,
+    AiModerationService moderation)
+    : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
-    public async Task<IActionResult> GetHistory(
-        string id, CancellationToken ct)
+    public async Task<IActionResult> Get(
+        string id,
+        CancellationToken ct)
     {
         if (!await db.Matches.AnyAsync(
             m => m.Id == id, ct))
@@ -42,28 +45,24 @@ public sealed class ChatController(
 
     [HttpPost]
     [Authorize(Roles = "fan")]
-    public async Task<IActionResult> Send(
+    public async Task<IActionResult> Post(
         string id,
         ChatRequest request,
         CancellationToken ct)
     {
         if (!Guid.TryParse(
-            User.FindFirstValue(ClaimTypes.NameIdentifier),
-            out Guid userId))
-        {
+            User.FindFirstValue(
+                ClaimTypes.NameIdentifier),
+            out var userId))
             return Unauthorized();
-        }
 
         var text = request.Text.Trim();
 
-        if (string.IsNullOrWhiteSpace(text)
-            || text.Length > 500)
-        {
+        if (text.Length is < 1 or > 500)
             return BadRequest(new
             {
-                error = "Message must contain 1-500 characters."
+                error = "Message must contain 1 to 500 characters."
             });
-        }
 
         if (!await db.Matches.AnyAsync(
             m => m.Id == id, ct))
@@ -81,12 +80,39 @@ public sealed class ChatController(
 
         var user = await db.Users
             .AsNoTracking()
-            .SingleOrDefaultAsync(u => u.Id == userId, ct);
+            .SingleOrDefaultAsync(
+                u => u.Id == userId, ct);
 
         if (user is null)
             return Unauthorized();
 
-        // AI moderation will be integrated in Batch 4.
+        if (AiPrivacyService
+            .ContainsPersonalInformation(text))
+        {
+            return UnprocessableEntity(new
+            {
+                error = "Please do not share personal or sensitive information."
+            });
+        }
+
+        var decision = await moderation
+            .CheckAsync(text, ct);
+
+        if (decision == ModerationDecision.Blocked)
+        {
+            return UnprocessableEntity(new
+            {
+                error = "Message blocked by AI moderation."
+            });
+        }
+
+        if (decision == ModerationDecision.Unavailable)
+        {
+            return StatusCode(503, new
+            {
+                error = "Chat moderation is temporarily unavailable. Please try again."
+            });
+        }
 
         var message = new ChatMessage
         {
@@ -98,6 +124,7 @@ public sealed class ChatController(
         };
 
         db.ChatMessages.Add(message);
+
         await db.SaveChangesAsync(ct);
 
         var chatEvent = new

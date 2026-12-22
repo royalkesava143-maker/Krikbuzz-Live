@@ -1,21 +1,26 @@
-﻿using Krikbuzz.Api.Models;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
+using Krikbuzz.Api.Models;
 
 namespace Krikbuzz.Api.Data;
 
-public class AppDbContext : DbContext
+public sealed class AppDbContext(
+    DbContextOptions<AppDbContext> options)
+    : DbContext(options)
 {
-    public AppDbContext(
-        DbContextOptions<AppDbContext> options)
-        : base(options)
-    {
-    }
-
     public DbSet<User> Users => Set<User>();
+
     public DbSet<Match> Matches => Set<Match>();
+
     public DbSet<Ball> Balls => Set<Ball>();
-    public DbSet<Prediction> Predictions => Set<Prediction>();
-    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+
+    public DbSet<Prediction> Predictions =>
+        Set<Prediction>();
+
+    public DbSet<ChatMessage> ChatMessages =>
+        Set<ChatMessage>();
+
+    public DbSet<InningsSummary> InningsSummaries =>
+        Set<InningsSummary>();
 
     protected override void OnModelCreating(
         ModelBuilder modelBuilder)
@@ -23,53 +28,70 @@ public class AppDbContext : DbContext
         base.OnModelCreating(modelBuilder);
 
         modelBuilder.Entity<User>()
-            .HasIndex(x => x.Email)
+            .HasIndex(u => u.Email)
             .IsUnique();
 
         modelBuilder.Entity<Ball>()
-            .HasIndex(x => new { x.MatchId, x.Seq })
+            .HasIndex(b => new
+            {
+                b.MatchId,
+                b.Seq
+            })
             .IsUnique();
 
         modelBuilder.Entity<Prediction>()
-            .HasIndex(x => new
+            .HasIndex(p => new
             {
-                x.UserId,
-                x.MatchId,
-                x.Innings,
-                x.Over
+                p.UserId,
+                p.MatchId,
+                p.Innings,
+                p.Over
             })
             .IsUnique();
 
         modelBuilder.Entity<ChatMessage>()
-            .HasIndex(x => new
+            .HasIndex(c => new
             {
-                x.MatchId,
-                x.CreatedAt
+                c.MatchId,
+                c.CreatedAt
             });
+
+        modelBuilder.Entity<InningsSummary>()
+            .HasIndex(s => new
+            {
+                s.MatchId,
+                s.Innings
+            })
+            .IsUnique();
 
         modelBuilder.Entity<Ball>()
             .HasOne<Match>()
             .WithMany()
-            .HasForeignKey(x => x.MatchId);
+            .HasForeignKey(b => b.MatchId);
 
         modelBuilder.Entity<Prediction>()
             .HasOne<User>()
             .WithMany()
-            .HasForeignKey(x => x.UserId);
+            .HasForeignKey(p => p.UserId);
 
         modelBuilder.Entity<Prediction>()
             .HasOne<Match>()
             .WithMany()
-            .HasForeignKey(x => x.MatchId);
+            .HasForeignKey(p => p.MatchId);
 
         modelBuilder.Entity<ChatMessage>()
             .HasOne<User>()
             .WithMany()
-            .HasForeignKey(x => x.UserId);
+            .HasForeignKey(c => c.UserId);
 
         modelBuilder.Entity<ChatMessage>()
             .HasOne<Match>()
             .WithMany()
-            .HasForeignKey(x => x.MatchId);
+            .HasForeignKey(c => c.MatchId);
+
+        modelBuilder.Entity<InningsSummary>()
+            .HasOne<Match>()
+            .WithMany()
+            .HasForeignKey(s => s.MatchId);
     }
 }

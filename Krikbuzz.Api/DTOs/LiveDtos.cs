@@ -23,6 +23,7 @@ public sealed record BallEvent(
     string Overs,
     double RunRate,
     string Commentary,
+    bool IsAiCommentary,
     DateTime CreatedAt)
 {
     public static BallEvent FromBall(Ball ball)
@@ -49,6 +50,7 @@ public sealed record BallEvent(
                 ? 0
                 : Math.Round(ball.TotalRuns * 6.0 / ball.LegalBalls, 2),
             ball.Commentary,
+            ball.IsAiCommentary,
             ball.CreatedAt);
     }
 }

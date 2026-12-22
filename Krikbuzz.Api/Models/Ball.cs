@@ -19,5 +19,8 @@ public class Ball
     public int TotalWickets { get; set; }
     public int LegalBalls { get; set; }
     public string Commentary { get; set; } = string.Empty;
+    public bool IsAiCommentary { get; set; }
+    public int AiAttempts { get; set; }
+    public DateTime? AiNextAttemptAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
