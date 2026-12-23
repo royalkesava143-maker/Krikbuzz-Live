@@ -172,7 +172,7 @@ app.UseAuthorization();
 
 app.MapControllers();
 
-app.MapGet("/ws", async (
+app.Map("/ws", async (
     HttpContext context,
     AppDbContext db,
     MatchEngine engine,

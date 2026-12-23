@@ -1,0 +1,574 @@
+﻿
+:root {
+    color-scheme: light;
+    --primary: #086b50;
+    --dark: #102e28;
+    --background: #f1f5f3;
+    --surface: #ffffff;
+    --text: #172b24;
+    --muted: #52655d;
+    --border: #dce5df;
+    --danger: #b42318;
+    --radius: 14px;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    background: var(--background);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.5;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+h1, h2, h3, p {
+    margin-top: 0;
+}
+
+h1 {
+    font-size: 1.65rem;
+    margin-bottom: 2px;
+}
+
+h2 {
+    font-size: 1.2rem;
+    margin-bottom: 12px;
+}
+
+h3 {
+    font-size: 1rem;
+    margin-bottom: 10px;
+}
+
+.header {
+    background: var(--dark);
+    color: white;
+    padding: 20px 16px;
+}
+
+.header-inner {
+    max-width: 1180px;
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.header h1 span {
+    color: #6ee7b7;
+}
+
+.header p {
+    margin: 0;
+    color: #d0e4dc;
+    font-size: .85rem;
+}
+
+.status {
+    padding: 7px 12px;
+    background: #3c5149;
+    border-radius: 20px;
+    font-size: .78rem;
+    white-space: nowrap;
+}
+
+    .status.online {
+        background: #087443;
+    }
+
+    .status.offline {
+        background: #92400e;
+    }
+
+.navigation {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    background: white;
+    border-bottom: 1px solid var(--border);
+    padding: 8px;
+    overflow-x: auto;
+}
+
+    .navigation a {
+        text-decoration: none;
+        color: var(--text);
+        font-size: .85rem;
+        font-weight: 600;
+        padding: 10px;
+        white-space: nowrap;
+        border-radius: 8px;
+    }
+
+        .navigation a:hover {
+            background: #e4f4eb;
+        }
+
+.container {
+    max-width: 1180px;
+    padding: 16px;
+    margin: auto;
+}
+
+.score-card {
+    background: linear-gradient(135deg, #102e28, #09684e);
+    color: white;
+    padding: 22px;
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+}
+
+.section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+    .section-heading h2 {
+        margin: 0;
+    }
+
+.live-label {
+    color: #a7f3d0;
+    font-weight: 700;
+    font-size: .8rem;
+}
+
+#innings {
+    font-size: .85rem;
+}
+
+.score {
+    font-size: clamp(2.8rem, 8vw, 4.5rem);
+    font-weight: 800;
+    line-height: 1.2;
+    margin-bottom: 20px;
+    font-variant-numeric: tabular-nums;
+}
+
+.score-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+    .score-stats div {
+        background: rgba(255, 255, 255, .1);
+        border-radius: 10px;
+        padding: 12px;
+    }
+
+    .score-stats small {
+        display: block;
+        color: #d3e9df;
+        font-size: .75rem;
+    }
+
+    .score-stats strong {
+        display: block;
+        font-size: 1.15rem;
+    }
+
+.recent-balls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ball-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 4px;
+    background: #34594e;
+    border-radius: 50%;
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+    .ball-chip.boundary {
+        background: #1d4ed8;
+    }
+
+    .ball-chip.wicket {
+        background: #b42318;
+    }
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    margin-bottom: 16px;
+    min-width: 0;
+    box-shadow: 0 3px 12px rgba(16, 46, 40, .04);
+    scroll-margin-top: 16px;
+}
+
+.dashboard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+}
+
+.column {
+    min-width: 0;
+}
+
+.muted {
+    color: var(--muted);
+    font-size: .85rem;
+}
+
+.tag {
+    color: #065f46;
+    background: #dcfce7;
+    border-radius: 20px;
+    padding: 5px 10px;
+    font-size: .72rem;
+    font-weight: 700;
+}
+
+form {
+    display: grid;
+    gap: 9px;
+}
+
+label, legend {
+    font-weight: 600;
+    font-size: .88rem;
+}
+
+input, textarea, select, button {
+    font: inherit;
+}
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea, select {
+        width: 100%;
+        padding: 11px;
+        border: 1px solid #aebfb5;
+        border-radius: 8px;
+        background: white;
+        color: var(--text);
+    }
+
+textarea {
+    min-height: 82px;
+    resize: vertical;
+}
+
+button {
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--primary);
+    color: white;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+    button:hover:not(:disabled) {
+        background: #07533e;
+    }
+
+    button.secondary {
+        background: #edf5f0;
+        color: #14533d;
+        border-color: var(--border);
+    }
+
+        button.secondary:hover:not(:disabled) {
+            background: #dceee3;
+        }
+
+    button:disabled {
+        opacity: .55;
+        cursor: not-allowed;
+    }
+
+:focus-visible {
+    outline: 3px solid #2563eb;
+    outline-offset: 3px;
+}
+
+.check-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 400;
+}
+
+fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+
+.prediction-options {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 10px 0;
+}
+
+    .prediction-options label {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px 4px;
+        cursor: pointer;
+    }
+
+        .prediction-options label:has(input:checked) {
+            background: #dcfce7;
+            border-color: var(--primary);
+        }
+
+.feed, .chat-feed {
+    max-height: 540px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+}
+
+.feed-item, .chat-item, .prediction-item, .summary-item {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+    .feed-item:last-child,
+    .chat-item:last-child,
+    .prediction-item:last-child,
+    .summary-item:last-child {
+        border-bottom: 0;
+    }
+
+.feed-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+}
+
+.feed-item p, .chat-item p {
+    margin-bottom: 5px;
+}
+
+.feed-meta {
+    color: var(--muted);
+    font-size: .75rem;
+}
+
+.wicket-text {
+    color: var(--danger);
+    font-weight: 700;
+}
+
+.chat-feed {
+    max-height: 300px;
+    margin-bottom: 12px;
+}
+
+.chat-name {
+    color: var(--primary);
+    font-weight: 700;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: .85rem;
+}
+
+th, td {
+    padding: 10px 7px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+th {
+    background: #edf5f0;
+}
+
+.quick-questions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+    .quick-questions button {
+        font-size: .78rem;
+        padding: 8px;
+    }
+
+.answer, .notice {
+    background: #edf5f0;
+    border: 1px solid var(--border);
+    padding: 12px;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+}
+
+.answer {
+    margin-top: 12px;
+    white-space: pre-wrap;
+}
+
+.message {
+    font-size: .85rem;
+    color: var(--primary);
+    margin: 10px 0 0;
+    overflow-wrap: anywhere;
+}
+
+.error {
+    color: var(--danger);
+}
+
+.skip-link {
+    position: absolute;
+    top: -100px;
+    left: 10px;
+    background: white;
+    color: var(--dark);
+    padding: 12px;
+    z-index: 10;
+}
+
+    .skip-link:focus {
+        top: 10px;
+    }
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+footer {
+    text-align: center;
+    color: var(--muted);
+    font-size: .8rem;
+    padding: 20px;
+}
+
+    footer p {
+        margin-bottom: 4px;
+    }
+
+@media (min-width: 800px) {
+    .dashboard {
+        grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    }
+
+    .container {
+        padding: 24px;
+    }
+
+    #authForm {
+        max-width: 500px;
+    }
+}
+
+@media (max-width: 500px) {
+    .navigation {
+        justify-content: flex-start;
+    }
+
+    .header {
+        padding: 16px 12px;
+    }
+
+    .container {
+        padding: 10px;
+    }
+
+    .card, .score-card {
+        padding: 14px;
+    }
+
+    .score-stats div {
+        padding: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+}
+
+
+/* Final responsive navigation improvements */
+
+@media (max-width: 600px) {
+    .navigation {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 4px;
+        overflow-x: visible;
+        padding: 8px;
+    }
+
+        .navigation a {
+            flex: 0 0 calc((100% - 8px) / 3);
+            box-sizing: border-box;
+            text-align: center;
+            white-space: normal;
+            padding: 10px 4px;
+            font-size: 13px;
+        }
+}
+
+/* Compact AI innings highlights */
+
+#summaryList {
+    max-height: 420px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    padding-right: 6px;
+}
+
+@media (max-width: 600px) {
+    #summaryList {
+        max-height: 320px;
+    }
+}
+
+#summaryList:focus-visible {
+    outline: 2px solid #08765b;
+    outline-offset: 3px;
+}

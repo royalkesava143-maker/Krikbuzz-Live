@@ -1,0 +1,278 @@
+﻿
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#102e28">
+    <meta name="description" content="Live cricket scores, AI commentary, predictions and fan discussions.">
+    <title>Krikbuzz Live | AI Cricket Match Centre</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script src="/app.js" defer></script>
+
+    <link rel="icon" type="image/svg+xml"
+          href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b6954'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='Arial' font-weight='bold' font-size='34' fill='white'%3EK%3C/text%3E%3C/svg%3E">
+
+</head>
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="header">
+        <div class="header-inner">
+            <div>
+                <h1>Krikbuzz<span> Live</span></h1>
+                <p>AI-powered cricket match centre</p>
+            </div>
+            <span id="connection" class="status" role="status">
+                Connecting...
+            </span>
+        </div>
+    </header>
+
+    <nav class="navigation" aria-label="Main navigation">
+        <a href="#scoreboard">Score</a>
+        <a href="#commentary">Commentary</a>
+        <a href="#predictions">Predict</a>
+        <a href="#leaderboard">Rankings</a>
+        <a href="#chat">Chat</a>
+        <a href="#ask">Ask AI</a>
+    </nav>
+
+    <main id="main" class="container">
+        <p id="notice" role="status" class="notice" hidden></p>
+
+        <section id="scoreboard" class="score-card" aria-labelledby="matchTitle">
+            <div class="section-heading">
+                <span class="live-label">● LIVE SIMULATION</span>
+                <span id="innings">Innings --</span>
+            </div>
+            <h2 id="matchTitle">Loading match...</h2>
+            <p id="battingTeam">Waiting for score</p>
+            <div id="score" class="score">--/--</div>
+
+            <div class="score-stats">
+                <div>
+                    <small>Overs</small>
+                    <strong id="overs">--</strong>
+                </div>
+                <div>
+                    <small>Run rate</small>
+                    <strong id="runRate">--</strong>
+                </div>
+                <div>
+                    <small>Ball sequence</small>
+                    <strong id="sequence">--</strong>
+                </div>
+            </div>
+
+            <h3>Recent deliveries</h3>
+            <div id="recentBalls" class="recent-balls"
+                 aria-label="Recent deliveries"></div>
+        </section>
+
+        <section class="card" id="account">
+            <div class="section-heading">
+                <h2>Fan Account</h2>
+                <button id="logout" class="secondary" hidden>
+                    Logout
+                </button>
+            </div>
+
+            <p id="accountStatus" role="status">
+                Sign in to predict, chat and ask AI.
+            </p>
+
+            <form id="authForm">
+                <label for="authMode">Account action</label>
+                <select id="authMode">
+                    <option value="login">Login</option>
+                    <option value="signup">Create account</option>
+                </select>
+
+                <div id="nameGroup" hidden>
+                    <label for="name">Name</label>
+                    <input id="name" maxlength="100"
+                           autocomplete="name">
+                </div>
+
+                <label for="email">Email</label>
+                <input id="email" type="email" maxlength="254"
+                       autocomplete="email" required>
+
+                <label for="password">Password</label>
+                <input id="password" type="password"
+                       minlength="8" maxlength="128"
+                       autocomplete="current-password" required>
+
+                <label class="check-label">
+                    <input id="adult" type="checkbox" required>
+                    I confirm that I am 18 or older.
+                </label>
+
+                <button type="submit" id="authButton">
+                    Login
+                </button>
+            </form>
+            <p id="authStatus" class="message" role="status"></p>
+        </section>
+
+        <div class="dashboard">
+            <div class="column">
+                <section id="commentary" class="card">
+                    <div class="section-heading">
+                        <h2>Live Commentary</h2>
+                        <span class="tag">AI Enhanced</span>
+                    </div>
+                    <p class="muted">
+                        Live deliveries appear immediately.
+                        AI commentary updates asynchronously.
+                    </p>
+                    <div id="ballFeed" class="feed">
+                        <p>Loading deliveries...</p>
+                    </div>
+                </section>
+
+                <section id="summaries" class="card">
+                    <h2>AI Innings Highlights</h2>
+                    <div id="summaryList" tabindex="0" role="region" aria-label="AI innings highlights">
+                        <p>Loading summaries...</p>
+                    </div>
+                </section>
+
+                <section id="chat" class="card">
+                    <h2>Fan Chat</h2>
+                    <p class="muted">
+                        AI moderated. Maximum 5 messages per 10 seconds.
+                        Do not share personal or sensitive information.
+                    </p>
+                    <div id="chatFeed" class="chat-feed"
+                         role="log" aria-label="Fan messages">
+                        <p>Loading messages...</p>
+                    </div>
+                    <form id="chatForm">
+                        <label for="chatText">Your message</label>
+                        <textarea id="chatText" maxlength="500"
+                                  required placeholder="Discuss the match"></textarea>
+                        <button id="chatButton" type="submit">
+                            Send message
+                        </button>
+                    </form>
+                    <p id="chatStatus" class="message" role="status"></p>
+                </section>
+            </div>
+
+            <div class="column">
+                <section id="predictions" class="card">
+                    <h2>Predict the Next Over</h2>
+                    <p id="predictionTarget" role="status">
+                        Loading prediction window...
+                    </p>
+
+                    <form id="predictionForm">
+                        <fieldset>
+                            <legend>Total runs in the next over</legend>
+                            <div class="prediction-options">
+                                <label>
+                                    <input type="radio" name="bucket"
+                                           value="0-5" required>
+                                    0–5
+                                </label>
+                                <label>
+                                    <input type="radio" name="bucket"
+                                           value="6-10">
+                                    6–10
+                                </label>
+                                <label>
+                                    <input type="radio" name="bucket"
+                                           value="11+">
+                                    11+
+                                </label>
+                            </div>
+                        </fieldset>
+                        <button id="predictionButton" type="submit">
+                            Submit prediction
+                        </button>
+                    </form>
+
+                    <p class="muted">
+                        Correct: 10 points. Adjacent: 3 points.
+                        Other: 0 points.
+                    </p>
+                    <p id="predictionStatus" class="message"
+                       role="status"></p>
+
+                    <h3>My Predictions</h3>
+                    <div id="myPredictions">
+                        <p>Login to view predictions.</p>
+                    </div>
+                </section>
+
+                <section id="leaderboard" class="card">
+                    <h2>Live Leaderboard</h2>
+                    <div class="table-wrap">
+                        <table>
+                            <caption class="sr-only">Fan rankings</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Rank</th>
+                                    <th scope="col">Fan</th>
+                                    <th scope="col">Points</th>
+                                    <th scope="col">Correct</th>
+                                </tr>
+                            </thead>
+                            <tbody id="leaderboardBody">
+                                <tr>
+                                    <td colspan="4">Loading rankings...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section id="ask" class="card">
+                    <div class="section-heading">
+                        <h2>Ask the Match</h2>
+                        <span class="tag">AI</span>
+                    </div>
+                    <p class="muted">
+                        Answers are based on recorded match data.
+                        Do not include personal information.
+                    </p>
+
+                    <div class="quick-questions">
+                        <button type="button" class="secondary question"
+                                data-question="What is the current score?">
+                            Current score
+                        </button>
+                        <button type="button" class="secondary question"
+                                data-question="Who is the top scorer?">
+                            Top scorer
+                        </button>
+                        <button type="button" class="secondary question"
+                                data-question="What is the current run rate?">
+                            Run rate
+                        </button>
+                    </div>
+
+                    <form id="askForm">
+                        <label for="question">Your question</label>
+                        <textarea id="question" maxlength="500"
+                                  required placeholder="Ask about this match"></textarea>
+                        <button id="askButton" type="submit">
+                            Ask AI
+                        </button>
+                    </form>
+                    <div id="answer" class="answer" role="status">
+                        Your answer will appear here.
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <p>Krikbuzz Live · Simulated cricket match centre</p>
+        <p>AI-assisted commentary and match insights</p>
+    </footer>
+</body>
+</html>
