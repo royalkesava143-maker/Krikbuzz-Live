@@ -1,37 +1,25 @@
-﻿using System.Collections.Concurrent;
+using StackExchange.Redis;
 
 namespace Krikbuzz.Api.Services;
 
-public sealed class ChatRateLimiter
+public sealed class ChatRateLimiter(IConnectionMultiplexer redis)
 {
-    private readonly ConcurrentDictionary<
-        Guid, Queue<DateTimeOffset>> _requests = new();
+    private const string Script = """
+        local t = redis.call('TIME')
+        local now = tonumber(t[1]) * 1000 + math.floor(tonumber(t[2]) / 1000)
+        redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - 10000)
+        if redis.call('ZCARD', KEYS[1]) >= 5 then return 0 end
+        redis.call('ZADD', KEYS[1], now, ARGV[1])
+        redis.call('PEXPIRE', KEYS[1], 10000)
+        return 1
+        """;
 
-    private static readonly TimeSpan Window =
-        TimeSpan.FromSeconds(10);
-
-    private const int Limit = 5;
-
-    public bool TryAcquire(Guid userId)
+    public async Task<bool> TryAcquireAsync(Guid userId)
     {
-        var queue = _requests.GetOrAdd(
-            userId, _ => new Queue<DateTimeOffset>());
-
-        lock (queue)
-        {
-            var now = DateTimeOffset.UtcNow;
-
-            while (queue.Count > 0
-                && now - queue.Peek() >= Window)
-            {
-                queue.Dequeue();
-            }
-
-            if (queue.Count >= Limit)
-                return false;
-
-            queue.Enqueue(now);
-            return true;
-        }
+        var result = await redis.GetDatabase().ScriptEvaluateAsync(
+            Script,
+            new RedisKey[] { $"krikbuzz:chat:rate:{userId:N}" },
+            new RedisValue[] { Guid.NewGuid().ToString("N") });
+        return (long)result == 1;
     }
 }

@@ -1,4 +1,4 @@
-﻿using Krikbuzz.Api.Data;
+using Krikbuzz.Api.Data;
 using Krikbuzz.Api.WebSockets;
 using Microsoft.EntityFrameworkCore;
 
@@ -112,7 +112,7 @@ public sealed class AiCommentaryWorker(
 
             await db.SaveChangesAsync(cancellationToken);
 
-            hub.Publish(ball.MatchId, new
+            await hub.PublishAsync(ball.MatchId, new
             {
                 type = "commentary",
                 matchId = ball.MatchId,

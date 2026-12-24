@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -68,7 +68,13 @@ public sealed class ChatController(
             m => m.Id == id, ct))
             return NotFound();
 
-        if (!limiter.TryAcquire(userId))
+        bool allowed;
+        try { allowed = await limiter.TryAcquireAsync(userId); }
+        catch (StackExchange.Redis.RedisException)
+        {
+            return StatusCode(503, new { error = "Chat rate limiter temporarily unavailable." });
+        }
+        if (!allowed)
         {
             Response.Headers["Retry-After"] = "10";
 
@@ -138,7 +144,7 @@ public sealed class ChatController(
             message.CreatedAt
         };
 
-        hub.Publish(id, chatEvent);
+        await hub.PublishAsync(id, chatEvent);
 
         return Ok(chatEvent);
     }

@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.Models;
 using Krikbuzz.Api.WebSockets;
@@ -101,7 +101,7 @@ public sealed class AiInningsSummaryWorker(
 
         await db.SaveChangesAsync(ct);
 
-        hub.Publish(summary.MatchId, new
+        await hub.PublishAsync(summary.MatchId, new
         {
             type = "innings_summary",
             matchId = summary.MatchId,

@@ -1,5 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
+using StackExchange.Redis;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.DTOs;
 using Krikbuzz.Api.Interfaces;
@@ -31,6 +33,11 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     ITokenService, TokenService>();
 
+var redisConnection = builder.Configuration["Redis:ConnectionString"]
+    ?? throw new InvalidOperationException("Redis connection string is missing.");
+builder.Services.AddSingleton<IConnectionMultiplexer>(_ =>
+    ConnectionMultiplexer.Connect(redisConnection));
+builder.Services.AddSingleton<MatchWriteLock>();
 builder.Services.AddSingleton<MatchSocketHub>();
 builder.Services.AddSingleton<ChatRateLimiter>();
 builder.Services.AddSingleton<MatchEngine>();
@@ -45,9 +52,12 @@ builder.Services.AddScoped<AiModerationService>();
 builder.Services.AddScoped<AiMatchService>();
 builder.Services.AddScoped<AiInningsSummaryService>();
 
-builder.Services.AddHostedService<MatchSimulator>();
-builder.Services.AddHostedService<AiCommentaryWorker>();
-builder.Services.AddHostedService<AiInningsSummaryWorker>();
+if (builder.Configuration.GetValue("Workers:Enabled", true))
+{
+    builder.Services.AddHostedService<MatchSimulator>();
+    builder.Services.AddHostedService<AiCommentaryWorker>();
+    builder.Services.AddHostedService<AiInningsSummaryWorker>();
+}
 
 var jwtKey = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException(
@@ -80,6 +90,11 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+await app.Services.GetRequiredService<MatchSocketHub>().StartAsync();
+
+await using (var startupLock = await app.Services
+    .GetRequiredService<MatchWriteLock>().AcquireAsync("startup", CancellationToken.None))
+{
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider
@@ -151,6 +166,7 @@ using (var scope = app.Services.CreateScope())
 await AdminSeeder.SeedAsync(
     app.Services,
     app.Configuration);
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -175,7 +191,6 @@ app.MapControllers();
 app.Map("/ws", async (
     HttpContext context,
     AppDbContext db,
-    MatchEngine engine,
     MatchSocketHub hub) =>
 {
     if (!context.WebSockets.IsWebSocketRequest)
@@ -237,26 +252,10 @@ app.Map("/ws", async (
 
     try
     {
-        List<Ball> missedBalls;
-
-        await engine.Gate.WaitAsync(ct);
-
-        try
-        {
-            missedBalls = await db.Balls
-                .AsNoTracking()
-                .Where(b =>
-                    b.MatchId == matchId &&
-                    b.Seq > since)
-                .OrderBy(b => b.Seq)
-                .ToListAsync(ct);
-
-            subscriber = hub.Subscribe(matchId);
-        }
-        finally
-        {
-            engine.Gate.Release();
-        }
+        subscriber = hub.Subscribe(matchId);
+        var missedBalls = await db.Balls.AsNoTracking()
+            .Where(b => b.MatchId == matchId && b.Seq > since)
+            .OrderBy(b => b.Seq).ToListAsync(ct);
 
         var receiveTask = WatchSocketAsync(
             socket, ct);
@@ -265,6 +264,7 @@ app.Map("/ws", async (
             socket,
             missedBalls,
             subscriber,
+            since,
             ct);
 
         await Task.WhenAny(
@@ -337,20 +337,31 @@ static async Task SendEventsAsync(
     WebSocket socket,
     List<Ball> missedBalls,
     MatchSocketHub.Subscriber subscriber,
+    long lastSeq,
     CancellationToken ct)
 {
     foreach (var ball in missedBalls)
     {
-        await MatchSocketHub.SendAsync(
-            socket,
-            BallEvent.FromBall(ball),
-            ct);
+        await MatchSocketHub.SendAsync(socket, BallEvent.FromBall(ball), ct);
+        lastSeq = ball.Seq;
     }
 
     await foreach (var message in
         subscriber.Messages.Reader.ReadAllAsync(ct))
     {
-        await MatchSocketHub.SendTextAsync(
-            socket, message, ct);
+        using var document = JsonDocument.Parse(message);
+        var root = document.RootElement;
+        if (root.GetProperty("type").GetString() == "ball")
+        {
+            var seq = root.GetProperty("seq").GetInt64();
+            if (seq <= lastSeq) continue;
+            if (seq != lastSeq + 1)
+            {
+                // Reconnect retrieves the missing sequence from PostgreSQL.
+                return;
+            }
+            lastSeq = seq;
+        }
+        await MatchSocketHub.SendTextAsync(socket, message, ct);
     }
 }

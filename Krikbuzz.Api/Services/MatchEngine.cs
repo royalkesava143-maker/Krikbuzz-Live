@@ -1,4 +1,3 @@
-﻿
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.DTOs;
 using Krikbuzz.Api.Models;
@@ -9,9 +8,9 @@ namespace Krikbuzz.Api.Services;
 
 public sealed class MatchEngine(
     IServiceScopeFactory scopeFactory,
-    MatchSocketHub socketHub)
+    MatchSocketHub socketHub,
+    MatchWriteLock writeLock)
 {
-    public SemaphoreSlim Gate { get; } = new(1, 1);
 
     private static readonly string[] IndiaBatters =
     {
@@ -37,9 +36,7 @@ public sealed class MatchEngine(
         string matchId,
         CancellationToken cancellationToken = default)
     {
-        await Gate.WaitAsync(cancellationToken);
-
-        try
+        await using var lease = await writeLock.AcquireAsync(matchId, cancellationToken);
         {
             using var scope = scopeFactory.CreateScope();
 
@@ -182,8 +179,6 @@ public sealed class MatchEngine(
 
             db.Balls.Add(ball);
 
-            db.Balls.Add(ball);
-
             bool leaderboardChanged =
                 await PredictionService.ScoreOverAsync(
                     db, ball, cancellationToken);
@@ -192,7 +187,7 @@ public sealed class MatchEngine(
 
             var ballEvent = BallEvent.FromBall(ball);
 
-            socketHub.Publish(matchId, ballEvent);
+            await socketHub.PublishAsync(matchId, ballEvent);
 
             if (leaderboardChanged)
             {
@@ -200,7 +195,7 @@ public sealed class MatchEngine(
                     await LeaderboardService.GetAsync(
                         db, matchId, cancellationToken);
 
-                socketHub.Publish(matchId, new
+                await socketHub.PublishAsync(matchId, new
                 {
                     type = "leaderboard",
                     matchId,
@@ -209,10 +204,6 @@ public sealed class MatchEngine(
             }
 
             return ballEvent;
-        }
-        finally
-        {
-            Gate.Release();
         }
     }
 }

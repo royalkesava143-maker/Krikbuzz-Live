@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using Krikbuzz.Api.Data;
 using Krikbuzz.Api.DTOs;
 using Krikbuzz.Api.Models;
@@ -14,7 +14,7 @@ namespace Krikbuzz.Api.Controllers;
 [Route("api/matches/{id}")]
 public sealed class PredictionsController(
     AppDbContext db,
-    MatchEngine engine,
+    MatchWriteLock writeLock,
     MatchSocketHub hub) : ControllerBase
 {
     [HttpGet("predictions/next")]
@@ -22,9 +22,7 @@ public sealed class PredictionsController(
     public async Task<IActionResult> GetNext(
         string id, CancellationToken ct)
     {
-        await engine.Gate.WaitAsync(ct);
-
-        try
+        await using var lease = await writeLock.AcquireAsync(id, ct);
         {
             var match = await db.Matches
                 .SingleOrDefaultAsync(m => m.Id == id, ct);
@@ -41,10 +39,6 @@ public sealed class PredictionsController(
                 over = next.Over,
                 buckets = new[] { "0-5", "6-10", "11+" }
             });
-        }
-        finally
-        {
-            engine.Gate.Release();
         }
     }
 
@@ -71,9 +65,7 @@ public sealed class PredictionsController(
             });
         }
 
-        await engine.Gate.WaitAsync(ct);
-
-        try
+        await using var lease = await writeLock.AcquireAsync(id, ct);
         {
             var match = await db.Matches
                 .SingleOrDefaultAsync(m => m.Id == id, ct);
@@ -124,7 +116,7 @@ public sealed class PredictionsController(
             db.Predictions.Add(prediction);
             await db.SaveChangesAsync(ct);
 
-            hub.Publish(id, new
+            await hub.PublishAsync(id, new
             {
                 type = "leaderboard",
                 matchId = id,
@@ -143,10 +135,6 @@ public sealed class PredictionsController(
                 prediction.IsScored,
                 prediction.IsCancelled
             });
-        }
-        finally
-        {
-            engine.Gate.Release();
         }
     }
 
