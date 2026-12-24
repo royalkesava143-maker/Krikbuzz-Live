@@ -9,7 +9,7 @@ namespace Krikbuzz.Api.Services;
 public sealed class MatchEngine(
     IServiceScopeFactory scopeFactory,
     MatchSocketHub socketHub,
-    MatchWriteLock writeLock)
+    MatchWriteLock writeLock, WicketPushService push)
 {
 
     private static readonly string[] IndiaBatters =
@@ -188,6 +188,7 @@ public sealed class MatchEngine(
             var ballEvent = BallEvent.FromBall(ball);
 
             await socketHub.PublishAsync(matchId, ballEvent);
+            if (ball.IsWicket) push.Enqueue(ballEvent);
 
             if (leaderboardChanged)
             {

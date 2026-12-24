@@ -1,4 +1,3 @@
-﻿
 "use strict";
 
 const MATCH_ID = "demo";
@@ -265,6 +264,44 @@ function renderScore(score) {
         $("battingTeam").textContent =
             `${score.batter} batting`;
     }
+    document.querySelector(".live-label").textContent = "● LIVE SIMULATION";
+}
+
+function saveOfflineScore() {
+    try {
+        const ids = ["matchTitle", "battingTeam", "score", "innings", "overs", "runRate", "sequence"];
+        const latest = [...state.balls.values()]
+            .filter(b => b.innings === state.innings && b.seq <= state.scoreSeq)
+            .sort((a, b) => b.seq - a.seq).slice(0, 12).reverse();
+        if (!latest.length || latest[latest.length - 1].seq !== state.scoreSeq) return;
+        localStorage.setItem("krikbuzz.score.v1", JSON.stringify({
+            savedAt: new Date().toISOString(),
+            values: Object.fromEntries(ids.map(id => [id, $(id).textContent])),
+            recent: latest.map(b => ({ label: ballLabel(b), wicket: b.isWicket, boundary: b.runs === 4 || b.runs === 6, seq: b.seq }))
+        }));
+        $("savedScoreStatus").textContent = "Last updated: " + new Date().toLocaleTimeString();
+    } catch { /* Storage may be unavailable. */ }
+}
+function showOfflineScore() {
+    try {
+        const saved = JSON.parse(localStorage.getItem("krikbuzz.score.v1") || "null");
+        if (!saved?.values) return;
+        const chips = document.createDocumentFragment();
+        for (const b of (Array.isArray(saved.recent) ? saved.recent.slice(-12) : [])) {
+            const chip = element("span", b.label, "ball-chip");
+            if (b.wicket) chip.classList.add("wicket");
+            else if (b.boundary) chip.classList.add("boundary");
+            chip.title = `Saved delivery ${b.seq}: ${b.label}`;
+            chip.setAttribute("aria-label", chip.title);
+            chips.append(chip);
+        }
+        $("recentBalls").replaceChildren(chips);
+        for (const id of ["matchTitle", "battingTeam", "score", "innings", "overs", "runRate", "sequence"]) {
+            if (typeof saved.values[id] === "string") $(id).textContent = saved.values[id];
+        }
+        $("savedScoreStatus").textContent = "Offline saved score · " + new Date(saved.savedAt).toLocaleString();
+        document.querySelector(".live-label").textContent = "SAVED SCORE — NOT LIVE";
+    } catch { /* No usable snapshot. */ }
 }
 
 function ballLabel(ball) {
@@ -365,6 +402,7 @@ function renderBalls() {
     }
 
     recent.replaceChildren(chips);
+    if (state.connected || !state.started) saveOfflineScore();
 }
 
 async function refreshRecentBalls() {
@@ -855,6 +893,7 @@ function connectSocket() {
 
         state.socket = null;
         setConnection(false, "Reconnecting...");
+        showOfflineScore();
         notice("Connection interrupted. Recovering automatically.");
         scheduleReconnect();
     });
@@ -890,6 +929,7 @@ async function initialize() {
         connectSocket();
 
     } catch (error) {
+        showOfflineScore();
         notice(`Unable to load match: ${error.message}`);
         setConnection(false, "Retrying...");
         scheduleReconnect();
@@ -911,6 +951,7 @@ window.addEventListener("online", () => {
 
 window.addEventListener("offline", () => {
     setConnection(false, "Offline");
+    showOfflineScore();
     notice("Internet or network connection unavailable.");
     state.socket?.close();
 });

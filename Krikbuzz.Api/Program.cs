@@ -13,6 +13,13 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
+if (args.Contains("--generate-push-keys"))
+{
+    var keys = WebPush.VapidHelper.GenerateVapidKeys();
+    Console.WriteLine(JsonSerializer.Serialize(new { keys.PublicKey, keys.PrivateKey }));
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
@@ -41,6 +48,8 @@ builder.Services.AddSingleton<MatchWriteLock>();
 builder.Services.AddSingleton<MatchSocketHub>();
 builder.Services.AddSingleton<ChatRateLimiter>();
 builder.Services.AddSingleton<MatchEngine>();
+builder.Services.AddSingleton<WicketPushService>();
+builder.Services.AddHostedService<WicketPushService>(sp => sp.GetRequiredService<WicketPushService>());
 
 builder.Services.AddHttpClient<GeminiService>(client =>
 {
@@ -176,7 +185,9 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseDefaultFiles();
-app.UseStaticFiles();
+var contentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
+contentTypes.Mappings[".webmanifest"] = "application/manifest+json";
+app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 
 app.UseWebSockets(new WebSocketOptions
 {
