@@ -1,9 +1,9 @@
-﻿# Krikbuzz Live
+# Krikbuzz Live
 
 A mobile-first, real-time cricket match centre with AI for the India AI Open Full Stack Developer Build assessment. The demo match loops through innings; the simulator attempts a delivery every two seconds.
 
 ## Stack
-ASP.NET Core / .NET 10, EF Core with PostgreSQL, Redis, native WebSockets, vanilla HTML/CSS/JS, Gemini and local Ollama integration, Web Push and PWA.
+ASP.NET Core / .NET 10, EF Core with PostgreSQL, Redis, native WebSockets, vanilla HTML/CSS/JS, Gemini, Cloudflare Workers AI and local Ollama integration, Web Push and PWA.
 
 ## Local setup
 1. Install .NET 10 SDK or a compatible newer SDK, PostgreSQL and Redis.
@@ -28,7 +28,7 @@ Anonymous visitors can see the live score, delivery history and leaderboard. Use
 dotnet test Krikbuzz-Live.slnx
 powershell -NoProfile -File scripts/Test-Contracts.ps1 -BaseUrl http://127.0.0.1:5088
 ```
-Use the actual running API base URL. The contract script creates a disposable fan in the target database, so use a local/test deployment. Optional provider-backed chat and Q&A checks require -IncludeAI and may consume provider quota. The xUnit suite contains 28 cases covering prediction scoring, bucket boundaries, scorecard/run-rate, extras serialization and an isolated HTTP health endpoint. All 28 passed locally on 24 Dec 2026. Full deployment, public 50-client timing and reviewer access remain to be verified.
+Use the actual running API base URL. The contract script creates a disposable fan in the target database, so use a local/test deployment. Optional provider-backed chat and Q&A checks require -IncludeAI and may consume provider quota. The xUnit suite contains 28 cases covering prediction scoring, bucket boundaries, scorecard/run-rate, extras serialization and an isolated HTTP health endpoint. All 28 automated tests passed on 25 Dec 2026.
 
 ## Required API contract
 | Method | Path | Auth |
@@ -51,8 +51,25 @@ Default match ID: demo. Signup accepts email, password, name. Login accepts emai
 - Implemented: authentication and server-side roles, simulator, stored score and delivery feed, reconnect/replay, predictions and leaderboard, chat and rate-limit/moderation, AI commentary and grounded Q&A, responsive UI.
 - Implemented: Redis fan-out, AI innings summaries, wicket push notifications, offline PWA, voice input/output.
 - Local tests exist; external AI availability, browser permissions, full accessibility, multi-client public latency and public uptime are not guaranteed by the unit test run.
-- Live URL: pending deployment and incognito verification.
+- Live URL: https://krikbuzz-live.flyasp.net (HTTPS and InPrivate access verified).
 
 See ARCHITECTURE.md and AI_USAGE.md.
 
 Local API contract verification (24 Dec 2026): 22/22 passed. Provider-backed chat and Q&A were skipped in this run. WebSocket ordered replay passed.
+
+## Cloud deployment verification - 25 Dec 2026
+
+- Hosting: MonsterASP.NET with HTTPS.
+- Distributed cache and messaging: Aiven Valkey.
+- Cloud commentary: IBM Granite via Cloudflare Workers AI.
+- Gemini: match Q&A, moderation and innings summaries.
+- Automated tests: 28/28 passed.
+- Public WebSocket clients: 50/50 connected.
+- Live deliveries: 250/250 received.
+- Maximum observed delivery latency: 248.63 ms.
+- Cloud AI commentary: 15/15 deliveries enriched.
+- Commentary score inconsistencies: 0 in the tested sample.
+- Public scoreboard verified in an InPrivate browser.
+
+These are observed test results, not continuous uptime guarantees.
+Long-running provider quotas and free hosting limits remain risks.

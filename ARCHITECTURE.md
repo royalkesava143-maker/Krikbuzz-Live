@@ -1,4 +1,4 @@
-﻿# Architecture
+# Architecture
 
 ```mermaid
 flowchart TD
@@ -12,7 +12,7 @@ flowchart TD
     Hub <-->|Pub/Sub| Redis[(Redis)]
     API -->|Rate limit| Redis
     Workers[AI commentary and innings workers] --> DB
-    Workers --> AI[AI services: Gemini / Ollama]
+    Workers --> AI[AI services: Gemini / Cloudflare / Ollama]
     Workers --> Hub
     API --> AI
     Engine --> Push[Wicket push worker]
@@ -39,4 +39,19 @@ Ball delivery is not blocked by commentary generation. Background workers enrich
 - Redis Pub/Sub is transient, so PostgreSQL replay is essential after disconnects. Unbounded history can become expensive; production would paginate, archive and load-test.
 - Per-match serialized writes simplify prediction/ball ordering but are a throughput bottleneck for many matches; shard by match and isolate workers at larger scale.
 - Startup uses EnsureCreated plus targeted SQL schema changes; versioned migrations would be preferable for production.
-- External AI latency/quota, browser push permissions and free-host uptime need monitoring. Public 50-client latency and continuous service through the assessment date are pending validation.
+- External AI latency/quota, browser push permissions and free-host uptime need monitoring. Public 50-client testing passed with 250/250 deliveries and maximum observed latency of 248.63 ms. Continuous uptime remains unverified.
+
+## Cloud commentary
+
+Cloudflare Workers AI generates short delivery descriptions.
+An allowlist validates responses against the stored ball outcome.
+Exact cumulative scores are appended from PostgreSQL data.
+Rejected or unavailable responses are not marked as AI-generated.
+Commentary generation remains separate from live ball delivery.
+
+## Scaling to 100,000 fans
+
+Use horizontally scaled WebSocket gateways, partitioned messaging,
+match-based database sharding, cached score snapshots, CDN delivery,
+bounded replay, backpressure and dedicated AI workers.
+The current deployment has not been tested at this scale.

@@ -6,13 +6,20 @@ namespace Krikbuzz.Api.Services;
 public sealed class AiCommentaryService
 {
     private readonly OllamaService _ollama;
+    private readonly CloudflareAiService _cloudflare;
+    private readonly bool _useCloud;
 
     public AiCommentaryService(
         IConfiguration configuration,
-        ILogger<OllamaService> logger)
+        ILogger<OllamaService> logger,
+        ILogger<CloudflareAiService> cloudLogger)
     {
-        _ollama = new OllamaService(
-            configuration, logger);
+        _ollama = new OllamaService(configuration, logger);
+        _cloudflare = new CloudflareAiService(
+            configuration, cloudLogger);
+
+        _useCloud = configuration.GetValue(
+            "Cloudflare:Enabled", false);
     }
 
     public async Task<Dictionary<long, string>> GenerateBatchAsync(
@@ -27,9 +34,7 @@ public sealed class AiCommentaryService
                 ball, cancellationToken);
 
             if (commentary is not null)
-            {
                 results[ball.Seq] = commentary;
-            }
         }
 
         return results;
@@ -37,55 +42,67 @@ public sealed class AiCommentaryService
 
     private async Task<string?> GenerateAsync(
         Ball ball,
-        CancellationToken cancellationToken)
+        CancellationToken ct)
     {
         var (fact, pattern) = GetDeliveryRules(ball);
 
         if (string.IsNullOrWhiteSpace(pattern))
-        {
             return null;
+
+        string? generated;
+
+        if (_useCloud)
+        {
+            generated = await _cloudflare.GenerateAsync(
+                $"Cricket: {fact}. Rephrase in 2-4 words. No extra facts.",
+                ct);
         }
-
-        var prompt =
-            $"Write a short cricket commentary for: {fact}. Return JSON.";
-
-        var generated = await _ollama.GenerateAsync(
-            prompt,
-            pattern,
-            cancellationToken);
+        else
+        {
+            generated = await _ollama.GenerateAsync(
+                $"Write a short cricket commentary for: {fact}. Return JSON.",
+                pattern,
+                ct);
+        }
 
         if (string.IsNullOrWhiteSpace(generated))
-        {
             return null;
-        }
 
-        generated = generated.Trim();
+        generated = generated.Trim().Trim('"').Trim();
 
         if (generated.Length > 100 ||
             generated.Contains('\n') ||
             generated.Contains('\r'))
-        {
             return null;
-        }
 
-        var valid = Regex.IsMatch(
+        if (!Regex.IsMatch(
             generated,
             pattern,
+            RegexOptions.IgnoreCase |
             RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(100));
-
-        if (!valid)
-        {
+            TimeSpan.FromMilliseconds(100)))
             return null;
-        }
 
         var sentence = generated.TrimEnd('.', '!');
+
+        // Expand short, validated AI responses using stored facts.
+        if (sentence.Equals("Run scored",
+                StringComparison.OrdinalIgnoreCase))
+            sentence = "One run scored";
+
+        if (sentence.Equals("Six",
+                StringComparison.OrdinalIgnoreCase))
+            sentence = "Six runs scored";
+
+        if (sentence.Equals("Illegal delivery",
+                StringComparison.OrdinalIgnoreCase) &&
+            !ball.IsLegal)
+            sentence = fact;
 
         if (ball.Extras > 0)
         {
             var unit = ball.Extras == 1
-                ? "extra"
-                : "extras";
+                ? "extra" : "extras";
 
             sentence += $". {ball.Extras} {unit}";
         }
@@ -98,12 +115,10 @@ public sealed class AiCommentaryService
         GetDeliveryRules(Ball ball)
     {
         if (ball.IsWicket)
-        {
             return (
                 "Wicket",
-                @"^(Wicket|A wicket falls|The batter is dismissed)[.!]?$"
+                @"^(Wicket|A wicket falls|The batter is dismissed|Dismissal)[.!]?$"
             );
-        }
 
         if (!ball.IsLegal)
         {
@@ -116,7 +131,7 @@ public sealed class AiCommentaryService
 
                 "no-ball" or "noball" => (
                     "No-ball",
-                    @"^(No-ball|No-ball delivery|A no-ball delivery)[.!]?$"
+                    @"^(No-ball|No ball|No-ball delivery|A no-ball delivery|Illegal delivery)[.!]?$"
                 ),
 
                 _ => (
@@ -130,12 +145,12 @@ public sealed class AiCommentaryService
         {
             0 => (
                 "Dot ball",
-                @"^(Dot ball|No run scored|A scoreless delivery)[.!]?$"
+                @"^(Dot ball|No run|No run scored|A scoreless delivery)[.!]?$"
             ),
 
             1 => (
                 "One run",
-                @"^(One run|A single)( scored| taken| added)?[.!]?$"
+                @"^((One run|A single)( scored| taken| added)?|Run scored)[.!]?$"
             ),
 
             2 => (
@@ -155,7 +170,7 @@ public sealed class AiCommentaryService
 
             6 => (
                 "Six runs",
-                @"^(Six runs|A six)( scored| added)?[.!]?$"
+                @"^(Six|Six runs|A six)( scored| added)?[.!]?$"
             ),
 
             _ => ("", "")
