@@ -21,7 +21,7 @@ dotnet run --project Krikbuzz.Api
 Open the address printed by ASP.NET Core. The application initializes its database schema and demo match on startup. The simulator and AI workers are enabled by default; for a secondary API instance set Workers__Enabled=false.
 
 ### Test access
-Anonymous visitors can see the live score, delivery history and leaderboard. Use the signup form to create a fan account for predictions, chat and Ask the Match. A fresh disposable fan is created automatically by the contract script. Admin access is optional and must be configured privately (Admin__Email and Admin__Password; minimum 12 characters). Do not publish an admin password. A dedicated public demo fan login will be provisioned and verified at deployment if required by the submission checklist.
+Anonymous visitors can see the live score, delivery history and leaderboard. Use the signup form to create a fan account for predictions, chat and Ask the Match. A fresh disposable fan is created automatically by the contract script. Admin access is optional and must be configured privately (Admin__Email and Admin__Password; minimum 12 characters). Do not publish an admin password. A dedicated public reviewer fan account has been provisioned and verified.
 
 ### Tests
 ```powershell
@@ -73,3 +73,16 @@ Local API contract verification (24 Dec 2026): 22/22 passed. Provider-backed cha
 
 These are observed test results, not continuous uptime guarantees.
 Long-running provider quotas and free hosting limits remain risks.
+
+## Reviewer demo access
+
+Live URL: https://krikbuzz-live.flyasp.net
+
+- Email: reviewer-5f8f1be9@example.com
+- Password: DemoFan@3b180898cf53
+- Role: Fan
+
+Signup and login verified on 25 Dec 2026.
+Reviewers may also create their own fan accounts.
+This is a shared public demo account, not an administrator account.
+Do not enter personal or sensitive information.
